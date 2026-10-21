@@ -29,8 +29,8 @@ const PASTA_IMAGENS = join(RAIZ, "images");
 const MARCADOR_CARTAO = "<!-- @novo-artigo:nao-remover -->";
 const MARCADOR_SITEMAP = "<!-- @novo-url:nao-remover -->";
 
-const TELEFONE = "244923012946";
-const TELEFONES_ANTIGOS = ["927635946", "931534210", "922698044"];
+const TELEFONE = "244938852026";
+const TELEFONES_ANTIGOS = ["927635946", "931534210", "922698044", "923012946"];
 
 const MODELO = process.env.ANTHROPIC_MODEL || "claude-sonnet-5";
 const API_KEY = process.env.ANTHROPIC_API_KEY;
@@ -115,7 +115,7 @@ ${template}
 
 REGRAS OBRIGATÓRIAS:
 1. Português europeu com ortografia PRÉ-Acordo de 1990, como todo o site: "projecto", "factores", "objectivo", "direcção", "contacto", "actividade", "óptimo", "correcto", "aspecto", "selecção". Nunca formas brasileiras nem pós-Acordo.
-2. Telefone/WhatsApp: único número ${TELEFONE} (links wa.me e tel:) / "+244 923 012 946" (texto visível). Nenhum outro número.
+2. Telefone/WhatsApp: único número ${TELEFONE} (links wa.me e tel:) / "+244 938 852 026" (texto visível). Nenhum outro número.
 3. Sem preços concretos em AOA/USD para serviços da Factory Ideas (falar em factores e faixas, como no template). Valores ilustrativos pequenos tipo "2-5 USD por visitante" são aceitáveis.
 4. Só referir imagens desta lista (com o prefixo /images/): ${imagensDisponiveis.join(", ")}
 5. Links internos apenas para páginas existentes: /, /#contacto, /#servicos, /#portfolio, /#clientes, /#sobre, /stands-feiras/, /impressao-grande-formato/, /brindes-corporativos/, /blog/, /blog/guia-stand-filda-2026/, /blog/quanto-custa-stand-feira-angola/, /blog/outdoor-lona-vinil-publicidade-exterior-angola/, /blog/brindes-corporativos-que-funcionam-angola/

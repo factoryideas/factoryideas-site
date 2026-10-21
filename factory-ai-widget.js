@@ -75,7 +75,7 @@
     '<form class="fai-form"><textarea class="fai-input" rows="1" placeholder="Escreva a sua pergunta…" ' +
     'aria-label="Mensagem"></textarea><button type="submit" class="fai-enviar">Enviar</button></form>' +
     '<div class="fai-nota">Respostas automáticas por IA · prefere falar connosco? ' +
-    '<a href="https://wa.me/244923012946" target="_blank" rel="noopener">WhatsApp</a></div>';
+    '<a href="https://wa.me/244938852026" target="_blank" rel="noopener">WhatsApp</a></div>';
 
   document.body.appendChild(btn);
   document.body.appendChild(painel);
@@ -161,14 +161,14 @@
         if (res.ok && res.d.reply) {
           bolha(res.d.reply, false);
         } else if (res.ok && res.d.humanHandoff) {
-          bolha("Recebido! A nossa equipa vai responder-lhe em breve. Se for urgente, fale connosco no WhatsApp: +244 923 012 946.", false);
+          bolha("Recebido! A nossa equipa vai responder-lhe em breve. Se for urgente, fale connosco no WhatsApp: +244 938 852 026.", false);
         } else {
-          bolha(res.d && res.d.error ? res.d.error : "Não consegui responder agora. Tente novamente ou fale connosco no WhatsApp: +244 923 012 946.", false);
+          bolha(res.d && res.d.error ? res.d.error : "Não consegui responder agora. Tente novamente ou fale connosco no WhatsApp: +244 938 852 026.", false);
         }
       })
       .catch(function () {
         ind.remove();
-        bolha("Sem ligação ao assistente neste momento. Fale connosco no WhatsApp: +244 923 012 946.", false);
+        bolha("Sem ligação ao assistente neste momento. Fale connosco no WhatsApp: +244 938 852 026.", false);
       })
       .then(function () {
         aEnviar = false;
