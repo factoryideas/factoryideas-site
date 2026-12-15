@@ -1,3 +1,12 @@
+# ══ ÁREA RESERVADA — Basic Auth (protecção real do painel) ═══════════════
+# 1) Criar o ficheiro admin/.htpasswd (ver admin/.htpasswd.example).
+# 2) Ajustar o caminho absoluto abaixo ao da conta Hostinger
+#    (ex.: /home/u123456789/domains/factoryideas.ao/public_html/admin/.htpasswd).
+#AuthType Basic
+#AuthName "Área reservada"
+#AuthUserFile /home/USER/public_html/admin/.htpasswd
+#Require valid-user
+
 <IfModule mod_headers.c>
   Header set Cache-Control "no-cache, no-store, must-revalidate"
   Header set Pragma "no-cache"

@@ -883,16 +883,34 @@
 
 <script>
 // ===== AUTH =====
-const USERS = [
-  { email: 'marco.sanches@factoryideas.ao', pass: 'FI#Marco2026!', name: 'Marco Sanches' },
-  { email: 'geral@factoryideas.ao',         pass: 'FI#Geral2026!', name: 'Geral' },
+// SEGURANÇA: a protecção real desta pasta é o Basic Auth em admin/.htaccess (+ admin/.htpasswd).
+// O login abaixo é apenas uma 2.ª camada, 100% no browser. Não guardar palavras-passe em claro aqui.
+// ADMIN_HASHES = SHA-256 (hex) de `email:palavra-passe`. Lista vazia = login desactivado.
+// Para gerar um hash, abrir a consola do browser (F12) e correr (substituir email e palavra-passe):
+//   crypto.subtle.digest('SHA-256', new TextEncoder().encode('email@factoryideas.ao:A-Sua-Palavra-Passe')).then(b => console.log([...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('')))
+// Depois acrescentar: { hash: '<hex gerado>', name: 'Nome a mostrar' }
+const ADMIN_HASHES = [
+  { hash: '25488a09b71f35f8de449d7e7324f9f09fb3e6d72f81077a283b21c4899cd33e', name: 'Marco Sanches' },
+  { hash: '89e92c58a85c2478561e497230e3b131350f40cae1cd2fef1ff40da065153420', name: 'Geral' },
 ];
 
 let currentUser = null;
 
+// Escapa texto para HTML (usar sempre que se injecta dados de localStorage/API em innerHTML)
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+
 function enterApp(user) {
   currentUser = user;
-  localStorage.setItem('fi_admin_user', JSON.stringify({ email: user.email, name: user.name }));
+  localStorage.setItem('fi_admin_user', JSON.stringify({ email: user.email, name: user.name, hash: user.hash }));
   document.getElementById('login-screen').style.display = 'none';
   document.getElementById('app').style.display = 'block';
   document.getElementById('current-user-name').textContent = user.name;
@@ -900,14 +918,27 @@ function enterApp(user) {
   init();
 }
 
-function doLogin() {
+function showLoginError(msg) {
+  const el = document.getElementById('login-error');
+  el.textContent = msg || 'Credenciais incorretas.';
+  el.style.display = 'block';
+}
+
+async function doLogin() {
   const u = document.getElementById('login-user').value.trim().toLowerCase();
   const p = document.getElementById('login-pass').value;
-  const match = USERS.find(x => x.email.toLowerCase() === u && x.pass === p);
+  if (!ADMIN_HASHES.length) {
+    showLoginError('Login não configurado: adicione um hash em ADMIN_HASHES (ver comentário no código).');
+    return;
+  }
+  if (!u || !p) { showLoginError(); return; }
+  let h = '';
+  try { h = await sha256Hex(u + ':' + p); } catch (e) { showLoginError('Este browser não suporta crypto.subtle (é necessário HTTPS).'); return; }
+  const match = ADMIN_HASHES.find(x => x.hash === h);
   if (match) {
-    enterApp(match);
+    enterApp({ email: u, name: match.name || u, hash: h });
   } else {
-    document.getElementById('login-error').style.display = 'block';
+    showLoginError();
   }
 }
 document.getElementById('login-pass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
@@ -1076,8 +1107,8 @@ function renderPortfolio() {
   tbody.innerHTML = items.length ? items.map(item => `
     <tr>
       <td><div class="td-img-placeholder">🖼</div></td>
-      <td style="font-weight:600;">${item.title}</td>
-      <td><span class="badge-cat ${catColors[item.cat] || ''}">${catLabels[item.cat] || item.cat}</span></td>
+      <td style="font-weight:600;">${esc(item.title)}</td>
+      <td><span class="badge-cat ${esc(catColors[item.cat] || '')}">${esc(catLabels[item.cat] || item.cat)}</span></td>
       <td>
         <label class="switch">
           <input type="checkbox" ${item.visible ? 'checked' : ''} onchange="togglePortfolio(${item.id}, this.checked)" />
@@ -1124,9 +1155,9 @@ const LOGO_PALETTE = ['#1e40af','#065f46','#7c3aed','#b45309','#0f766e','#0369a1
 
 function clienteAvatar(c) {
   if (c.logo) {
-    return `<img src="${c.logo}" alt="${c.name}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff;padding:4px;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div style="display:none;width:44px;height:44px;border-radius:8px;background:${c.color||'#374151'};align-items:center;justify-content:center;font-weight:800;font-size:0.85rem;color:#fff;flex-shrink:0;">${initials(c.name)}</div>`;
+    return `<img src="${esc(c.logo)}" alt="${esc(c.name)}" style="width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid var(--border);background:#fff;padding:4px;" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" /><div style="display:none;width:44px;height:44px;border-radius:8px;background:${esc(c.color||'#374151')};align-items:center;justify-content:center;font-weight:800;font-size:0.85rem;color:#fff;flex-shrink:0;">${esc(initials(c.name))}</div>`;
   }
-  return `<div style="width:44px;height:44px;border-radius:8px;background:${c.color||'#374151'};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.85rem;color:#fff;flex-shrink:0;">${initials(c.name)}</div>`;
+  return `<div style="width:44px;height:44px;border-radius:8px;background:${esc(c.color||'#374151')};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:0.85rem;color:#fff;flex-shrink:0;">${esc(initials(c.name))}</div>`;
 }
 
 function initials(name) {
@@ -1138,7 +1169,7 @@ function renderClientes() {
   document.getElementById('clientes-table-body').innerHTML = items.map(c => `
     <tr>
       <td>${clienteAvatar(c)}</td>
-      <td style="font-weight:600;">${c.name}</td>
+      <td style="font-weight:600;">${esc(c.name)}</td>
       <td>
         <button class="btn btn-ghost btn-sm" onclick="openLogoPicker(${c.id})" style="font-size:0.78rem;">
           ${c.logo ? '&#x270F; Alterar' : '+ Escolher'}
@@ -1192,7 +1223,7 @@ function renderFeiras() {
   const items = getData('feiras');
   document.getElementById('feiras-table-body').innerHTML = items.map(f => `
     <tr>
-      <td style="font-weight:700;letter-spacing:1px;">${f.name}</td>
+      <td style="font-weight:700;letter-spacing:1px;">${esc(f.name)}</td>
       <td>
         <label class="switch">
           <input type="checkbox" ${f.visible ? 'checked' : ''} onchange="toggleFeira(${f.id}, this.checked)" />
@@ -1233,20 +1264,20 @@ function renderServicos() {
   document.getElementById('servicos-list').innerHTML = items.map(s => `
     <div class="panel" style="margin-bottom:16px;">
       <div class="panel-header">
-        <h2>${s.title}</h2>
+        <h2>${esc(s.title)}</h2>
       </div>
       <div class="panel-body">
         <div class="form-group">
           <label>Título</label>
-          <input type="text" value="${s.title}" onchange="updateServico(${s.id},'title',this.value)" />
+          <input type="text" value="${esc(s.title)}" onchange="updateServico(${s.id},'title',this.value)" />
         </div>
         <div class="form-group">
           <label>Descrição</label>
-          <textarea onchange="updateServico(${s.id},'desc',this.value)">${s.desc}</textarea>
+          <textarea onchange="updateServico(${s.id},'desc',this.value)">${esc(s.desc)}</textarea>
         </div>
         <div class="form-group">
           <label>Itens da lista (um por linha)</label>
-          <textarea rows="4" onchange="updateServico(${s.id},'items',this.value.split('\\n').filter(Boolean))">${s.items.join('\n')}</textarea>
+          <textarea rows="4" onchange="updateServico(${s.id},'items',this.value.split('\\n').filter(Boolean))">${esc((s.items || []).join('\n'))}</textarea>
         </div>
       </div>
     </div>`).join('');
@@ -1405,15 +1436,15 @@ function renderMedia() {
   grid.innerHTML = items.map(m => `
     <div class="media-card">
       <div class="media-thumb">
-        ${m.type === 'img' || m.type === 'logo' ? `<img src="${m.data}" alt="${m.name}" />` : `<span class="media-type-icon">${TYPE_ICONS[m.type]}</span>`}
+        ${m.type === 'img' || m.type === 'logo' ? `<img src="${esc(m.data)}" alt="${esc(m.name)}" />` : `<span class="media-type-icon">${TYPE_ICONS[m.type] || ''}</span>`}
       </div>
       <div class="media-card-info">
-        <div class="media-card-name" title="${m.name}">${m.name}</div>
+        <div class="media-card-name" title="${esc(m.name)}">${esc(m.name)}</div>
         <div class="media-card-meta">
-          <span class="media-badge ${TYPE_BADGE[m.type]}">${TYPE_LABELS[m.type]}</span>
+          <span class="media-badge ${esc(TYPE_BADGE[m.type] || '')}">${esc(TYPE_LABELS[m.type] || m.type)}</span>
           <span>${formatSize(m.size)}</span>
         </div>
-        <select style="width:100%;font-size:0.72rem;border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-family:Inter,sans-serif;color:var(--dark);background:#fff;margin-bottom:4px;" onchange="setMediaType(${JSON.stringify(m.id)}, this.value)">
+        <select style="width:100%;font-size:0.72rem;border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-family:Inter,sans-serif;color:var(--dark);background:#fff;margin-bottom:4px;" onchange="setMediaType(${esc(JSON.stringify(m.id))}, this.value)">
           <option value="img" ${m.type==='img'?'selected':''}>Imagem</option>
           <option value="logo" ${m.type==='logo'?'selected':''}>Logótipo</option>
           <option value="vid" ${m.type==='vid'?'selected':''}>Vídeo</option>
@@ -1421,8 +1452,8 @@ function renderMedia() {
         </select>
       </div>
       <div class="media-card-actions">
-        <button class="btn btn-ghost btn-sm" style="flex:1;font-size:0.7rem;padding:4px 6px;" onclick="copyMediaData(${JSON.stringify(m.id)})">Copiar</button>
-        <button class="btn btn-danger btn-sm" style="font-size:0.7rem;padding:4px 8px;" onclick="deleteMedia(${JSON.stringify(m.id)})">✕</button>
+        <button class="btn btn-ghost btn-sm" style="flex:1;font-size:0.7rem;padding:4px 6px;" onclick="copyMediaData(${esc(JSON.stringify(m.id))})">Copiar</button>
+        <button class="btn btn-danger btn-sm" style="font-size:0.7rem;padding:4px 8px;" onclick="deleteMedia(${esc(JSON.stringify(m.id))})">✕</button>
       </div>
     </div>`).join('');
 }
@@ -1444,9 +1475,9 @@ function openLogoPicker(clienteId) {
   else {
     empty.style.display = 'none';
     grid.innerHTML = logos.map(m => `
-      <div class="picker-item" onclick="selectPickerItem(this, ${JSON.stringify(m.id)})">
-        <div class="picker-thumb"><img src="${m.data}" alt="${m.name}" /></div>
-        <div class="picker-name">${m.name}</div>
+      <div class="picker-item" onclick="selectPickerItem(this, ${esc(JSON.stringify(m.id))})">
+        <div class="picker-thumb"><img src="${esc(m.data)}" alt="${esc(m.name)}" /></div>
+        <div class="picker-name">${esc(m.name)}</div>
       </div>`).join('');
   }
   openModal('modal-logo-picker');
@@ -1489,16 +1520,16 @@ function renderMensagens() {
     const d = new Date(msg.data);
     const dataStr = d.toLocaleDateString('pt-PT', { day:'2-digit', month:'2-digit', year:'numeric' }) + ' ' + d.toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' });
     const truncMsg = msg.mensagem && msg.mensagem.length > 50 ? msg.mensagem.substring(0, 50) + '...' : (msg.mensagem || '');
-    return `<tr class="clickable-row" onclick="openMensagem(${msg.id})" style="${!msg.lida ? 'background:rgba(245,200,0,0.04);' : ''}">
-      <td style="font-size:0.8rem;white-space:nowrap;">${dataStr}</td>
-      <td style="font-weight:${msg.lida ? '400' : '700'};">${msg.nome || '—'}</td>
-      <td>${msg.empresa || '—'}</td>
-      <td>${msg.servico || '—'}</td>
-      <td><span class="msg-truncate" title="${(msg.mensagem || '').replace(/"/g, '&quot;')}">${truncMsg}</span></td>
+    return `<tr class="clickable-row" onclick="openMensagem(${Number(msg.id)})" style="${!msg.lida ? 'background:rgba(245,200,0,0.04);' : ''}">
+      <td style="font-size:0.8rem;white-space:nowrap;">${esc(dataStr)}</td>
+      <td style="font-weight:${msg.lida ? '400' : '700'};">${esc(msg.nome || '—')}</td>
+      <td>${esc(msg.empresa || '—')}</td>
+      <td>${esc(msg.servico || '—')}</td>
+      <td><span class="msg-truncate" title="${esc(msg.mensagem || '')}">${esc(truncMsg)}</span></td>
       <td>${msg.lida ? '<span class="badge-lida">Lida</span>' : '<span class="badge-nova">Nova</span>'}</td>
       <td style="white-space:nowrap;" onclick="event.stopPropagation();">
-        ${!msg.lida ? `<button class="btn btn-ghost btn-sm" onclick="markAsRead(${msg.id})" title="Marcar como lida">✓</button>` : ''}
-        <button class="btn btn-danger btn-sm" onclick="deleteMensagem(${msg.id})" title="Apagar">✕</button>
+        ${!msg.lida ? `<button class="btn btn-ghost btn-sm" onclick="markAsRead(${Number(msg.id)})" title="Marcar como lida">✓</button>` : ''}
+        <button class="btn btn-danger btn-sm" onclick="deleteMensagem(${Number(msg.id)})" title="Apagar">✕</button>
       </td>
     </tr>`;
   }).join('');
@@ -1525,8 +1556,8 @@ function openMensagem(id) {
   document.getElementById('msg-detail-title').textContent = msg.nome ? 'Mensagem de ' + msg.nome : 'Mensagem';
   document.getElementById('msg-detail-nome').textContent = msg.nome || '—';
   document.getElementById('msg-detail-empresa').textContent = msg.empresa || '—';
-  document.getElementById('msg-detail-telefone').innerHTML = msg.telefone ? '<a href="tel:' + msg.telefone + '">' + msg.telefone + '</a>' : '—';
-  document.getElementById('msg-detail-email').innerHTML = msg.email ? '<a href="mailto:' + msg.email + '">' + msg.email + '</a>' : '—';
+  document.getElementById('msg-detail-telefone').innerHTML = msg.telefone ? '<a href="tel:' + esc(msg.telefone) + '">' + esc(msg.telefone) + '</a>' : '—';
+  document.getElementById('msg-detail-email').innerHTML = msg.email ? '<a href="mailto:' + esc(msg.email) + '">' + esc(msg.email) + '</a>' : '—';
   document.getElementById('msg-detail-servico').textContent = msg.servico || '—';
   document.getElementById('msg-detail-data').textContent = dataStr;
   document.getElementById('msg-detail-mensagem').textContent = msg.mensagem || '(sem mensagem)';
@@ -1609,16 +1640,16 @@ function renderContactos() {
     const d = new Date(c.primeiroContacto);
     const dataStr = d.toLocaleDateString('pt-PT', { day:'2-digit', month:'2-digit', year:'numeric' });
     return `<tr>
-      <td style="font-weight:600;">${c.nome || '—'}</td>
-      <td>${c.empresa || '—'}</td>
-      <td>${c.telefone ? '<a href="tel:' + c.telefone + '" style="color:var(--blue);text-decoration:none;">' + c.telefone + '</a>' : '—'}</td>
-      <td>${c.email ? '<a href="mailto:' + c.email + '" style="color:var(--blue);text-decoration:none;">' + c.email + '</a>' : '—'}</td>
-      <td>${(c.servicos || []).join(', ') || '—'}</td>
-      <td style="text-align:center;"><span class="badge-cat cat-stands">${c.totalMensagens || 1}</span></td>
-      <td style="font-size:0.8rem;white-space:nowrap;">${dataStr}</td>
+      <td style="font-weight:600;">${esc(c.nome || '—')}</td>
+      <td>${esc(c.empresa || '—')}</td>
+      <td>${c.telefone ? '<a href="tel:' + esc(c.telefone) + '" style="color:var(--blue);text-decoration:none;">' + esc(c.telefone) + '</a>' : '—'}</td>
+      <td>${c.email ? '<a href="mailto:' + esc(c.email) + '" style="color:var(--blue);text-decoration:none;">' + esc(c.email) + '</a>' : '—'}</td>
+      <td>${esc((c.servicos || []).join(', ') || '—')}</td>
+      <td style="text-align:center;"><span class="badge-cat cat-stands">${Number(c.totalMensagens) || 1}</span></td>
+      <td style="font-size:0.8rem;white-space:nowrap;">${esc(dataStr)}</td>
       <td style="white-space:nowrap;">
-        ${c.telefone ? '<button class="btn btn-ghost btn-sm" onclick="window.open(\'https://wa.me/' + c.telefone.replace(/[^0-9]/g, '') + '\',\'_blank\')" title="WhatsApp">WA</button>' : ''}
-        <button class="btn btn-danger btn-sm" onclick="deleteContacto(${c.id})" title="Apagar">✕</button>
+        ${c.telefone ? '<button class="btn btn-ghost btn-sm" onclick="window.open(\'https://wa.me/' + String(c.telefone).replace(/[^0-9]/g, '') + '\',\'_blank\')" title="WhatsApp">WA</button>' : ''}
+        <button class="btn btn-danger btn-sm" onclick="deleteContacto(${Number(c.id)})" title="Apagar">✕</button>
       </td>
     </tr>`;
   }).join('');
@@ -1632,10 +1663,29 @@ function deleteContacto(id) {
 }
 
 // ===== ANALYTICS =====
+// O token (FI_STATS_TOKEN no servidor) nunca fica no código: é pedido ao admin e guardado apenas em sessionStorage.
+function getStatsToken(forceAsk) {
+  let t = sessionStorage.getItem('fi_stats_token') || '';
+  if (!t || forceAsk) {
+    t = (prompt('Token de estatísticas (FI_STATS_TOKEN definido no servidor):') || '').trim();
+    if (t) sessionStorage.setItem('fi_stats_token', t); else sessionStorage.removeItem('fi_stats_token');
+  }
+  return t;
+}
+
 function loadAnalytics() {
   const baseUrl = window.location.origin || 'https://www.factoryideas.ao';
-  fetch(baseUrl + '/api/analytics.php?token=FI2026stats&_t=' + Date.now())
-    .then(r => r.json())
+  const token = getStatsToken(false);
+  if (!token) {
+    document.getElementById('analytics-chart').innerHTML = '<p style="color:var(--gray);font-size:0.85rem;text-align:center;width:100%;padding:40px;">Token de estatísticas não fornecido.</p>';
+    return;
+  }
+  fetch(baseUrl + '/api/analytics.php?_t=' + Date.now(), { headers: { 'X-Stats-Token': token } })
+    .then(r => {
+      if (r.status === 403) { sessionStorage.removeItem('fi_stats_token'); throw new Error('token inválido ou não configurado'); }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    })
     .then(data => {
       const s = data.summary;
       document.getElementById('a-today-total').textContent = s.today_total;
@@ -1653,25 +1703,25 @@ function loadAnalytics() {
       chart.innerHTML = data.daily.map(d => {
         const hTotal = Math.max((d.total / maxVal) * 180, 2);
         const hUnique = Math.max((d.unique / maxVal) * 180, d.unique > 0 ? 2 : 0);
-        return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;" title="' + d.label + ': ' + d.total + ' visitas, ' + d.unique + ' únicos">' +
+        return '<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;" title="' + esc(d.label) + ': ' + Number(d.total) + ' visitas, ' + Number(d.unique) + ' únicos">' +
           '<div style="width:100%;display:flex;gap:1px;align-items:flex-end;justify-content:center;height:180px;">' +
           '<div style="width:45%;height:' + hTotal + 'px;background:var(--yellow);border-radius:2px 2px 0 0;"></div>' +
           '<div style="width:45%;height:' + hUnique + 'px;background:var(--blue);border-radius:2px 2px 0 0;"></div>' +
           '</div>' +
-          '<span style="font-size:0.6rem;color:var(--gray);transform:rotate(-45deg);white-space:nowrap;">' + d.label + '</span>' +
+          '<span style="font-size:0.6rem;color:var(--gray);transform:rotate(-45deg);white-space:nowrap;">' + esc(d.label) + '</span>' +
           '</div>';
       }).join('');
 
       // Devices
       const devEl = document.getElementById('analytics-devices');
       const devEntries = Object.entries(data.devices || {});
-      devEl.innerHTML = devEntries.length ? devEntries.map(([k, v]) => '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span style="font-size:0.85rem;">' + k + '</span><strong style="font-size:0.85rem;">' + v + '</strong></div>').join('') : '<p style="color:var(--gray);font-size:0.85rem;">Sem dados</p>';
+      devEl.innerHTML = devEntries.length ? devEntries.map(([k, v]) => '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span style="font-size:0.85rem;">' + esc(k) + '</span><strong style="font-size:0.85rem;">' + esc(v) + '</strong></div>').join('') : '<p style="color:var(--gray);font-size:0.85rem;">Sem dados</p>';
 
       // Languages
       const langEl = document.getElementById('analytics-langs');
       const langMap = { pt:'Português', en:'English', fr:'Français', zh:'中文', ar:'العربية' };
       const langEntries = Object.entries(data.languages || {});
-      langEl.innerHTML = langEntries.length ? langEntries.map(([k, v]) => '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span style="font-size:0.85rem;">' + (langMap[k] || k) + '</span><strong style="font-size:0.85rem;">' + v + '</strong></div>').join('') : '<p style="color:var(--gray);font-size:0.85rem;">Sem dados</p>';
+      langEl.innerHTML = langEntries.length ? langEntries.map(([k, v]) => '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span style="font-size:0.85rem;">' + esc(langMap[k] || k) + '</span><strong style="font-size:0.85rem;">' + esc(v) + '</strong></div>').join('') : '<p style="color:var(--gray);font-size:0.85rem;">Sem dados</p>';
 
       // Referrers
       const refEl = document.getElementById('analytics-refs');
@@ -1679,7 +1729,7 @@ function loadAnalytics() {
       refEl.innerHTML = refEntries.length ? refEntries.map(([k, v]) => {
         let label = k;
         try { label = new URL(k).hostname; } catch(e) {}
-        return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span style="font-size:0.85rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + k + '">' + label + '</span><strong style="font-size:0.85rem;">' + v + '</strong></div>';
+        return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);"><span style="font-size:0.85rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="' + esc(k) + '">' + esc(label) + '</span><strong style="font-size:0.85rem;">' + esc(v) + '</strong></div>';
       }).join('') : '<p style="color:var(--gray);font-size:0.85rem;">Sem referências externas</p>';
 
       // Recent visits
@@ -1688,7 +1738,7 @@ function loadAnalytics() {
       tbody.innerHTML = recent.length ? recent.map(v => {
         const d = new Date(v.date);
         const ds = d.toLocaleDateString('pt-PT', { day:'2-digit', month:'2-digit' }) + ' ' + d.toLocaleTimeString('pt-PT', { hour:'2-digit', minute:'2-digit' });
-        return '<tr><td style="font-size:0.8rem;white-space:nowrap;">' + ds + '</td><td style="font-size:0.8rem;">' + (v.ip_short || '—') + '</td><td>' + (v.page || '/') + '</td><td>' + (v.device || '—') + '</td><td>' + (v.lang || '—') + '</td></tr>';
+        return '<tr><td style="font-size:0.8rem;white-space:nowrap;">' + esc(ds) + '</td><td style="font-size:0.8rem;">' + esc(v.ip_short || '—') + '</td><td>' + esc(v.page || '/') + '</td><td>' + esc(v.device || '—') + '</td><td>' + esc(v.lang || '—') + '</td></tr>';
       }).join('') : '<tr><td colspan="5"><div class="empty-state"><p>Sem visitas registadas.</p></div></td></tr>';
     })
     .catch(function() {
@@ -1723,9 +1773,10 @@ function exportContactosCSV() {
 (function() {
   try {
     const saved = JSON.parse(localStorage.getItem('fi_admin_user'));
-    if (saved) {
-      const match = USERS.find(x => x.email.toLowerCase() === saved.email.toLowerCase());
-      if (match) enterApp(match);
+    if (saved && saved.hash) {
+      const match = ADMIN_HASHES.find(x => x.hash === saved.hash);
+      if (match) enterApp({ email: saved.email, name: match.name || saved.email, hash: saved.hash });
+      else localStorage.removeItem('fi_admin_user');
     }
   } catch(e) {}
 })();

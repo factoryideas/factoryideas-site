@@ -21,6 +21,10 @@ RewriteRule ^ https://www.factoryideas.ao/%1 [L,R=301]
   Header set Permissions-Policy "camera=(), microphone=(), geolocation=()"
   # O site só existe em https: o browser passa a ir direto para https (sem o salto por http).
   Header always set Strict-Transport-Security "max-age=31536000"
+  # CSP: hosts externos usados pelo site — Google Fonts, cdnjs (mockup.html: three.js/fabric.js),
+  # widget Factory AI (factory-ideas.vercel.app), mapa Google embebido (index.html).
+  # 'unsafe-inline' é necessário porque o site usa <script> inline e atributos onclick/style.
+  Header set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' https://factory-ideas.vercel.app; frame-src https://maps.google.com https://www.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
 </IfModule>
 
 # ══ GZIP COMPRESSION ═════════════════════════════════════════

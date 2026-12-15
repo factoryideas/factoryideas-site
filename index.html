@@ -798,6 +798,11 @@
           </a>
         </div>
         <form class="contact-form" id="contactForm">
+          <!-- Honeypot anti-spam: fica invisível; se vier preenchido o servidor ignora o envio -->
+          <div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+            <label for="f-website">Website</label>
+            <input id="f-website" type="text" name="website" tabindex="-1" autocomplete="off" />
+          </div>
           <div class="form-row">
             <div class="form-group">
               <label for="f-nome" data-i18n="cont.fn">Nome *</label>

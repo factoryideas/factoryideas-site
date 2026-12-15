@@ -552,9 +552,26 @@ form.addEventListener('submit', (e) => {
     console.warn('Erro ao guardar mensagem localmente:', err);
   }
 
-  formSuccess.style.display = 'block';
-  form.reset();
-  setTimeout(() => formSuccess.style.display = 'none', 6000);
+  // Enviar para o servidor (api/contact.php → data/mensagens.json + email)
+  const submitBtn = form.querySelector('button[type="submit"], [type="submit"]');
+  if (submitBtn) submitBtn.disabled = true;
+  const originalSuccess = formSuccess.innerHTML;
+  const showResult = (ok) => {
+    if (!ok) {
+      formSuccess.textContent = 'Não foi possível enviar a mensagem. Por favor contacte-nos por WhatsApp ou email.';
+    }
+    formSuccess.style.display = 'block';
+    setTimeout(() => { formSuccess.style.display = 'none'; formSuccess.innerHTML = originalSuccess; }, 6000);
+    if (submitBtn) submitBtn.disabled = false;
+  };
+  fetch('/api/contact.php', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nome, empresa, telefone, email, servico, mensagem, website: data.get('website') || '' })
+  })
+    .then(r => r.json().then(j => ({ ok: r.ok && j && j.ok })))
+    .then(res => { if (res.ok) form.reset(); showResult(res.ok); })
+    .catch(() => showResult(false));
 });
 
 // ===== SYNC ADMIN DATA TO SITE =====

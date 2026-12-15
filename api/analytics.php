@@ -1,10 +1,37 @@
 <?php
+require_once __DIR__ . '/_ratelimit.php';
+
 header('Content-Type: application/json');
-header('Access-Control-Allow-Origin: *');
-header('Access-Control-Allow-Methods: GET, POST');
+header('X-Content-Type-Options: nosniff');
+fi_cors_headers(); // só factoryideas.ao / www.factoryideas.ao (nunca "*")
+
+const FI_MAX_VISITS = 50000; // tecto de registos em visits.json (os mais antigos são descartados)
 
 $dataDir = __DIR__ . '/../data';
 $visitsFile = $dataDir . '/visits.json';
+
+/**
+ * Token de leitura das estatísticas. Nunca em claro no código. Fontes, por ordem:
+ *  1) variável de ambiente FI_STATS_TOKEN (valor em claro);
+ *  2) ficheiro fora do webroot ../../.fi_stats_token (valor em claro);
+ *  3) ficheiro api/stats-token.sha256 (só o SHA-256 hex do token; pode ir no repositório).
+ * Devolve sempre o SHA-256 hex do token esperado ('' se não configurado).
+ */
+function fi_stats_token_hash() {
+    $t = getenv('FI_STATS_TOKEN');
+    if (is_string($t) && trim($t) !== '') return hash('sha256', trim($t));
+    $file = __DIR__ . '/../../.fi_stats_token';
+    if (is_readable($file)) {
+        $t = trim((string) file_get_contents($file));
+        if ($t !== '') return hash('sha256', $t);
+    }
+    $hashFile = __DIR__ . '/stats-token.sha256';
+    if (is_readable($hashFile)) {
+        $h = strtolower(trim((string) file_get_contents($hashFile)));
+        if (preg_match('/^[0-9a-f]{64}$/', $h)) return $h;
+    }
+    return '';
+}
 
 if (!is_dir($dataDir)) {
     mkdir($dataDir, 0755, true);
@@ -36,14 +63,30 @@ function saveVisits($file, $visits) {
 
 // POST — register a visit
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    // Só aceitamos pedidos vindos do próprio site (Origin/Referer); sem Referer/Origin → rejeitado.
+    if (!in_array(fi_request_origin_host(), fi_allowed_hosts(), true)) {
+        http_response_code(403);
+        echo json_encode(['error' => 'Forbidden']);
+        exit;
+    }
+    // Rate limit: 30 pedidos / 10 min por IP
+    if (!fi_rate_limit('analytics', 30, 600)) {
+        http_response_code(429);
+        echo json_encode(['error' => 'Too many requests']);
+        exit;
+    }
+
     $visits = loadVisits($visitsFile);
     $ip = getClientIP();
     $now = date('Y-m-d H:i:s');
     $today = date('Y-m-d');
-    $page = isset($_POST['page']) ? substr(strip_tags($_POST['page']), 0, 200) : '/';
-    $ref = isset($_POST['referrer']) ? substr(strip_tags($_POST['referrer']), 0, 500) : '';
-    $ua = isset($_SERVER['HTTP_USER_AGENT']) ? substr($_SERVER['HTTP_USER_AGENT'], 0, 300) : '';
-    $lang = isset($_POST['lang']) ? substr(strip_tags($_POST['lang']), 0, 10) : 'pt';
+    $page = isset($_POST['page']) ? fi_clean($_POST['page'], 200) : '/';
+    if ($page === '' || $page[0] !== '/') $page = '/';
+    $ref = isset($_POST['referrer']) ? fi_clean($_POST['referrer'], 300) : '';
+    if ($ref !== '' && !preg_match('#^https?://#i', $ref)) $ref = '';
+    $ua = isset($_SERVER['HTTP_USER_AGENT']) ? fi_clean($_SERVER['HTTP_USER_AGENT'], 300) : '';
+    $lang = isset($_POST['lang']) ? fi_clean($_POST['lang'], 10) : 'pt';
+    if (!preg_match('/^[a-zA-Z-]{2,10}$/', $lang)) $lang = 'pt';
 
     // Skip bots
     $botPatterns = ['bot', 'crawl', 'spider', 'slurp', 'mediapartners', 'semrush', 'ahref'];
@@ -67,8 +110,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Keep only last 90 days
         $cutoff = date('Y-m-d', strtotime('-90 days'));
         $visits = array_values(array_filter($visits, function($v) use ($cutoff) {
-            return $v['day'] >= $cutoff;
+            return isset($v['day']) && $v['day'] >= $cutoff;
         }));
+        // Tecto de registos: descartar os mais antigos
+        if (count($visits) > FI_MAX_VISITS) {
+            $visits = array_slice($visits, -FI_MAX_VISITS);
+        }
 
         saveVisits($visitsFile, $visits);
     }
@@ -79,8 +126,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 // GET — return stats (protected by token)
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
-    $token = isset($_GET['token']) ? $_GET['token'] : '';
-    if ($token !== 'FI2026stats') {
+    $expected = fi_stats_token_hash();
+    if ($expected === '') {
+        http_response_code(403);
+        echo json_encode(['error' => 'Stats token not configured (FI_STATS_TOKEN)']);
+        exit;
+    }
+    // Token no header X-Stats-Token (ou Authorization: Bearer); ?token= mantido por compatibilidade.
+    $token = '';
+    if (!empty($_SERVER['HTTP_X_STATS_TOKEN'])) {
+        $token = $_SERVER['HTTP_X_STATS_TOKEN'];
+    } elseif (!empty($_SERVER['HTTP_AUTHORIZATION']) && stripos($_SERVER['HTTP_AUTHORIZATION'], 'Bearer ') === 0) {
+        $token = substr($_SERVER['HTTP_AUTHORIZATION'], 7);
+    } elseif (isset($_GET['token'])) {
+        $token = $_GET['token'];
+    }
+    $token = is_string($token) ? trim($token) : '';
+    if ($token === '' || !hash_equals($expected, hash('sha256', $token))) {
         http_response_code(403);
         echo json_encode(['error' => 'Unauthorized']);
         exit;
